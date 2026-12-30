@@ -23,12 +23,14 @@ import { mountGoals } from './goals.js'
 import { renderReferrals } from './pages/referrals.js'
 import { renderTasks } from './pages/tasks.js'
 import { renderSystem } from './pages/system.js'
+import { renderInsights } from './pages/insights.js'
 
 const LOGO = 'https://res.cloudinary.com/dw7kndjnv/image/upload/v1782650520/Untitled_design_48_n1o4xm.png'
-const FONTS = 'https://fonts.googleapis.com/css2?family=Cormorant:wght@600;700&family=DM+Sans:wght@400;500;600;700&display=swap'
+const FONTS = 'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Montserrat:wght@400;500;600;700&display=swap'
 
 const PAGES = {
   overview: { label: 'Overview', icon: 'home', sub: 'Everything happening across Aisle Match, right now.', render: renderOverview },
+  insights: { label: 'Insights', icon: 'chart', sub: 'Revenue, trial pipeline and who needs a nudge.', render: renderInsights },
   vendors: { label: 'Vendors', icon: 'store', sub: 'Every vendor: status, subscription, listing health, and every action.', render: renderVendors },
   couples: { label: 'Couples', icon: 'heart', sub: 'Every couple account, their activity and matches.', render: renderCouples },
   accounts: { label: 'All accounts', icon: 'users', sub: 'Every sign-in account, including admins and any with problems.', render: renderAccounts },
@@ -49,7 +51,7 @@ const PAGES = {
   system: { label: 'System', icon: 'gear', sub: 'Health checks, admins and quick lookups.', render: renderSystem },
 }
 const NAV = [
-  ['', ['overview']],
+  ['', ['overview', 'insights']],
   ['People', ['vendors', 'couples', 'accounts', 'audiences', 'waitlist']],
   ['Money', ['subscriptions']],
   ['Marketplace', ['bookings', 'conversations', 'photos', 'documents', 'reports']],

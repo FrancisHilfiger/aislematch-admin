@@ -7,13 +7,13 @@ export function makeStore(C) {
   const inflight = new Map()
   C.warnings = new Set()
 
-  async function call(action, params) {
+  async function call(action, params, fn) {
     const { data: s } = await C.sb.auth.getSession()
     const token = s && s.session && s.session.access_token
     if (!token) { const e = new Error('Your session has ended. Please sign in again.'); e.auth = true; throw e }
     let res
     try {
-      res = await fetch(C.cfg.supabaseUrl + '/functions/v1/admin-api', {
+      res = await fetch(C.cfg.supabaseUrl + '/functions/v1/' + (fn || 'admin-api'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, apikey: C.cfg.anonKey },
         body: JSON.stringify({ action, params: params || {} }),
@@ -33,13 +33,15 @@ export function makeStore(C) {
   function get(key, action, params, force) {
     if (!force && cache.has(key)) return Promise.resolve(cache.get(key))
     if (inflight.has(key)) return inflight.get(key)
-    const p = call(action, params).then((d) => { cache.set(key, d); inflight.delete(key); return d }, (e) => { inflight.delete(key); throw e })
+    const p = call(action, params, action === 'insights' ? 'admin-plus' : undefined).then((d) => { cache.set(key, d); inflight.delete(key); return d }, (e) => { inflight.delete(key); throw e })
     inflight.set(key, p)
     return p
   }
 
   const store = {
     call,
+    plus: (action, params) => call(action, params, 'admin-plus'),
+    insights: (force) => get('insights', 'insights', {}, force),
     // reads (cached until refresh)
     async directory(force) {
       const d = await get('directory', 'directory', {}, force)

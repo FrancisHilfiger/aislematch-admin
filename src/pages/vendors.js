@@ -120,6 +120,19 @@ export async function openVendor(id, startTab) {
       const mk = (k, label, type, hint) => { f[k] = h(type === 'textarea' ? 'textarea' : 'input', { class: type === 'textarea' ? 'textarea' : 'input', value: p[k] ?? '', type: type === 'number' ? 'number' : 'text' }); return field(label, f[k], hint) }
       const tier = h('select', { class: 'select' }, ['', 'standard', 'featured'].map((x) => h('option', { value: x, selected: (p.subscription_tier || '') === x }, x ? cap(x) : 'None')))
       const founding = h('input', { type: 'checkbox', checked: !!p.is_founding_vendor })
+      const dtv = (x) => x ? new Date(x).toISOString().slice(0, 10) : ''
+      const dTrial = h('input', { class: 'input', type: 'date', value: dtv(p.trial_ends_at) })
+      const dOver = h('input', { class: 'input', type: 'date', value: dtv(p.subscription_override_until) })
+      const dFree = h('input', { type: 'checkbox', checked: !!p.is_free_forever })
+      const dFound = h('input', { type: 'checkbox', checked: !!p.is_founding_vendor })
+      const mTitle = h('input', { class: 'input', placeholder: 'Title' }), mBody = h('textarea', { class: 'textarea', placeholder: 'Message' })
+      dr.body.appendChild(card('Access and dates', 'Give free access, extend a trial or lock founder pricing. Logged in the audit trail.', null, h('div', null,
+        h('div', { class: 'grid g2', style: { marginBottom: 0 } }, field('Trial ends', dTrial), field('Free access until', dOver, 'Keeps the listing live past a trial or lapse.')),
+        h('label', { class: 'row', style: { margin: '6px 0' } }, dFree, h('span', null, 'Free forever')),
+        h('label', { class: 'row', style: { margin: '6px 0 12px' } }, dFound, h('span', null, 'Founding vendor (price locked)')),
+        btn('Save access', async () => { try { await ctx().store.plus('vendor_set_dates', { vendor_id: id, trial_ends_at: dTrial.value || null, subscription_override_until: dOver.value || null, is_free_forever: dFree.checked, is_founding_vendor: dFound.checked }); ctx().store.invalidate('directory', 'insights', 'audit'); toast('Saved') } catch (e) { toast(e.message, true) } }))))
+      dr.body.appendChild(card('Send an in-app message', 'Shows in their notifications inside the app and portal.', null, h('div', null, field('Title', mTitle), field('Message', mBody),
+        btn('Send', async () => { try { await ctx().store.plus('vendor_notify', { vendor_id: id, title: mTitle.value, body: mBody.value }); mTitle.value = ''; mBody.value = ''; toast('Sent') } catch (e) { toast(e.message, true) } }))))
       dr.body.appendChild(card('Edit profile', 'Changes apply instantly in the app and the vendor portal.', null, h('div', null,
         mk('business_name', 'Business name'), mk('tagline', 'Tagline'), mk('bio', 'Bio', 'textarea'),
         h('div', { class: 'grid g2', style: { marginBottom: 0 } }, mk('suburb', 'Suburb'), mk('city', 'City'), mk('state', 'State'), mk('starting_price', 'Starting price (AUD)', 'number'), mk('website_url', 'Website'), mk('instagram', 'Instagram handle'), mk('calendly_url', 'Booking link'), mk('years_active', 'Years active')),
