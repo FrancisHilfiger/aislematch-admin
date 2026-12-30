@@ -1,5 +1,5 @@
 import { h, clear, icon, ago, fmtMoney, pct, plural, fmtDate } from '../lib.js'
-import { card, stat, chart, hbars, funnel, pill, empty, COLORS, skelBlock } from '../ui.js'
+import { ctx, card, stat, chart, hbars, funnel, pill, empty, COLORS, skelBlock } from '../ui.js'
 import { loading } from './shared.js'
 
 const DAY = 86400000
@@ -27,6 +27,14 @@ export async function renderOverview(C, view) {
   const matches7 = d.matches.filter((m) => now - new Date(m.created_at) < 7 * DAY).length
   const liveBookings = d.bookings.filter((b) => !['cancelled', 'declined'].includes(String(b.status).toLowerCase()))
 
+  const hr = new Date().getHours()
+  const nm = ((ctx().me && ctx().me.email) || '').split('@')[0]
+  const heroEl = h('div', { class: 'hb' }, h('div', { class: 'fxg' }), h('div', { class: 'fxn' }), h('div', { class: 'in' },
+    h('h1', null, (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (nm ? ', ' + nm[0].toUpperCase() + nm.slice(1) : '')),
+    h('p', null, V.length + ' vendors and ' + CP.length + ' couples on Aisle Match.'),
+    h('div', { class: 'big' }, h('div', null, h('b', { class: 'num' }, String(live.length)), h('span', null, 'vendors live')), h('div', null, h('b', { class: 'num' }, String(trialEnding.length)), h('span', null, 'trials ending soon')), h('div', null, h('b', { class: 'num' }, String(pdueV.length)), h('span', null, 'failing payments'))),
+    h('div', { class: 'acts' }, h('button', { onclick: () => { location.hash = '#/insights' } }, 'Insights'), h('button', { onclick: () => { location.hash = '#/vendors' } }, 'Vendors'), h('button', { onclick: () => { location.hash = '#/documents' } }, 'Review documents'), h('button', { onclick: () => { location.hash = '#/launch' } }, 'Team tasks'))))
+  view.appendChild(heroEl)
   const go = (p) => () => { location.hash = '#/' + p }
   const mrrCard = stat('Monthly recurring revenue', '…', 'Loading from Stripe', { onClick: go('subscriptions') })
   const kpis = h('div', { class: 'grid g4' },

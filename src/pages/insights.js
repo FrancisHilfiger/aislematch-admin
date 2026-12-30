@@ -8,12 +8,9 @@ export async function renderInsights(C, view) {
   try { d = await C.store.insights() } catch (e) { clear(view); view.appendChild(empty('Could not load insights', e.message)); return }
   clear(view)
   const t = d.totals
-  view.appendChild(h('div', { class: 'grid g4' },
-    stat('Monthly revenue', fmtMoney(d.mrr), 'From ' + plural(t.paying, 'paying vendor')),
-    stat('Annual run rate', fmtMoney(d.arr), 'MRR x 12'),
-    stat('In free trial', t.trialing, plural(d.trialsEnding.length, 'ending within 14 days')),
-    stat('New this week', d.week.vendors + d.week.couples, d.week.vendors + ' vendors, ' + d.week.couples + ' couples')))
-  view.appendChild(h('div', { class: 'sp16' }))
+  view.appendChild(h('div', { class: 'hb' }, h('div', { class: 'fxg' }), h('div', { class: 'fxn' }), h('div', { class: 'in' },
+    h('h1', null, fmtMoney(d.mrr)), h('p', null, 'Monthly revenue from ' + plural(t.paying, 'paying vendor') + '. ' + fmtMoney(d.arr) + ' annual run rate.'),
+    h('div', { class: 'big' }, h('div', null, h('b', { class: 'num' }, String(t.trialing)), h('span', null, 'in free trial')), h('div', null, h('b', { class: 'num' }, String(d.week.vendors)), h('span', null, 'new vendors this week')), h('div', null, h('b', { class: 'num' }, String(d.week.couples)), h('span', null, 'new couples this week'))))))
   view.appendChild(h('div', { class: 'grid g4' },
     stat('Vendors live', t.live, 'of ' + t.vendors + ' total'), stat('Featured', t.featured), stat('Founding vendors', t.founding), stat('Documents to review', d.pendingDocs, null, { onClick: () => C.go('documents'), tone: d.pendingDocs ? 'warn' : '' })))
   view.appendChild(h('div', { class: 'sp16' }))
