@@ -18,6 +18,7 @@ export function composer(o) {
   let mode = o.mode || 'email'
   const root = h('div')
   const from = h('select', { class: 'select' }, h('option', { value: 'Aisle Match' }, 'Aisle Match'), h('option', { value: 'Kass, Kerri & Chevvy' }, 'Kass, Kerri & Chevvy'))
+  if (o.from) from.value = o.from
   const subject = h('input', { class: 'input', placeholder: 'Subject line', value: o.subject || '' })
   const preheader = h('input', { class: 'input', placeholder: 'Optional preview text shown next to the subject in the inbox', maxlength: 110, value: o.preheader || '' })
   const heading = h('input', { class: 'input', placeholder: 'Optional big heading inside the email', value: o.heading || '' })
@@ -26,7 +27,7 @@ export function composer(o) {
   const ctaLabel = h('input', { class: 'input', placeholder: 'Button text (optional), e.g. Open the app', value: o.ctaLabel || '' })
   const ctaUrl = h('input', { class: 'input', placeholder: 'https://aislematch.com.au/vendor-portal', value: o.ctaUrl || '' })
   let design = o.html ? 'html' : 'simple'      // simple | html
-  let template = 'branded'                       // branded | raw
+  let template = o.template || 'branded'                       // branded | raw
   let device = 'desktop'                         // desktop | phone
   let lastField = body
   ;[subject, preheader, heading, body, code].forEach((el) => el.addEventListener('focus', () => { lastField = el }))

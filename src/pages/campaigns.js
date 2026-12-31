@@ -3,6 +3,7 @@ import { card, field, empty, pill, btn, toast, stat, modal, tabs, dataTable, cha
 import { run } from '../actions.js'
 import { composer } from '../composer.js'
 import { loading } from './shared.js'
+import { EMAIL_PRESETS } from '../emailPresets.js'
 
 const rate = (a, b) => (b ? (Math.round((a / b) * 1000) / 10) + '%' : '—')
 const num = (n) => Number(n || 0).toLocaleString('en-AU')
@@ -29,14 +30,20 @@ export async function renderCampaigns(C, view) {
     ...(stats.campaigns || []).slice(0, 30).map((c) => h('option', { value: c.id }, `${c.subject} · ${fmtDateTime(c.created_at)} (${c.sent} sent)`)))
   const pre = location.hash.split('/')[2]
   if (pre && segments.find((s) => s.id === pre)) sel.value = pre
+  let preset = null
   function paint() {
     clear(host)
     const s = segments.find((x) => x.id === sel.value)
     if (!s) { host.appendChild(empty('Pick an audience', 'Every list on the Audiences page can be emailed or pushed from here.')); return }
     host.appendChild(h('div', { class: 'tiny', style: { marginBottom: '12px' } }, s.desc))
-    host.appendChild(composer({ segment: s.id, segmentLabel: s.label, getSkip: () => skipSel.value || undefined, onSent: () => { C.store.audit(true).then(() => renderCampaigns(C, view)).catch(() => {}) } }))
+    host.appendChild(composer({ key: s.id + (preset ? preset.id : ''), ...(preset ? { subject: preset.subject, preheader: preset.preheader, html: preset.html, template: 'raw', from: 'Kass, Kerri & Chevvy', lockMode: true } : {}), segment: s.id, segmentLabel: s.label, getSkip: () => skipSel.value || undefined, onSent: () => { C.store.audit(true).then(() => renderCampaigns(C, view)).catch(() => {}) } }))
   }
   sel.addEventListener('change', paint)
+  const presetCard = card('Ready-made emails', 'Pre-written with the photo of the three of you. Pick one and it loads into the composer below with the audience chosen. You can change the audience, edit anything, and always send yourself a test first.', null,
+    h('div', { class: 'list' }, EMAIL_PRESETS.map((p) => h('div', { class: 'li' },
+      h('div', { class: 'grow', style: { minWidth: 0 } }, h('div', { style: { fontWeight: 600 } }, p.title), h('div', { class: 'tiny' }, p.desc)),
+      btn('Load this email', () => { preset = p; sel.value = p.segment; paint(); host.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, 'ghost')))), { flush: true })
+  view.appendChild(presetCard)
   view.appendChild(card('New campaign', 'Send an email or an app notification to any audience. Always send yourself a test first.', null, h('div', null, field('Audience', sel), field('Skip people already emailed by', skipSel, 'Use this to finish a send that stopped part way. Anyone that campaign emailed successfully is left out.'), host)))
   paint()
 

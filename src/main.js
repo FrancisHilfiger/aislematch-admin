@@ -82,6 +82,25 @@ function boot(cfg) {
   const style = document.createElement('style'); style.textContent = CSS; shadow.appendChild(style)
   const root = h('div', { class: 'root' }); shadow.appendChild(root)
 
+  {
+    const vv = window.visualViewport
+    let maxH = 0
+    const fit = () => {
+      const ih = window.innerHeight
+      const vh = vv ? Math.min(vv.height, ih) : ih
+      maxH = Math.max(maxH, vh, ih)
+      host.style.height = vh + 'px'
+      host.style.top = (vv ? vv.offsetTop : 0) + 'px'
+      root.classList.toggle('kbopen', vh < maxH - 120)
+    }
+    const later = () => { fit(); [80, 200, 400, 800].forEach(t => setTimeout(fit, t)) }
+    if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit) }
+    window.addEventListener('resize', fit)
+    window.addEventListener('orientationchange', () => { maxH = 0; later() })
+    host.addEventListener('focusin', later); host.addEventListener('focusout', later)
+    fit()
+  }
+
   const sb = createClient(cfg.supabaseUrl, cfg.anonKey, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'aislematch-admin-auth' },
   })
