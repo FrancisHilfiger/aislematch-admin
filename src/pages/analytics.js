@@ -2,6 +2,7 @@ import { h, clear, pct, plural, cap } from '../lib.js'
 import { card, stat, chart, hbars, pill, empty, COLORS } from '../ui.js'
 import { loading } from './shared.js'
 import { renderUsage } from './usage.js'
+import { renderMatchInsights } from './matchinsights.js'
 
 const DAY = 86400000
 const dayKey = (t) => new Date(t + 10 * 3600000).toISOString().slice(0, 10)
@@ -16,6 +17,8 @@ export async function renderAnalytics(C, view) {
   const seenWithin = (list, days) => list.filter((x) => x.last_seen && now - new Date(x.last_seen) <= days * DAY).length
   const people = d.users.filter((u) => u.user_type === 'vendor' || u.user_type === 'couple')
   try { await renderUsage(C, view, d, act) } catch (e) { view.appendChild(card('Usage', null, null, h('div', { class: 'note warn' }, 'Could not load usage: ' + e.message))) }
+
+  try { renderMatchInsights(C, view) } catch (e) { /* skip */ }
 
   // cumulative growth
   const days = 90, labels = [], vend = [], coup = [], idx = new Map()
