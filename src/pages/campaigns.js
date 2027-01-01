@@ -31,18 +31,23 @@ export async function renderCampaigns(C, view) {
   const pre = location.hash.split('/')[2]
   if (pre && segments.find((s) => s.id === pre)) sel.value = pre
   let preset = null
+  let dirVendors = []
   function paint() {
     clear(host)
-    const s = segments.find((x) => x.id === sel.value)
+    let s = segments.find((x) => x.id === sel.value)
+    if (s && preset && preset.only && sel.value === preset.segment) {
+      const ids = new Set((dirVendors || []).filter((v) => !!v.is_founding_vendor === (preset.only === 'founding')).map((v) => 'vendor:' + v.id))
+      s = { ...s, id: s.id + ':' + preset.only, label: preset.label, members: s.members.filter((m) => ids.has(m.key)), filtered: true }
+    }
     if (!s) { host.appendChild(empty('Pick an audience', 'Every list on the Audiences page can be emailed or pushed from here.')); return }
     host.appendChild(h('div', { class: 'tiny', style: { marginBottom: '12px' } }, s.desc))
-    host.appendChild(composer({ key: s.id + (preset ? preset.id : ''), ...(preset ? { subject: preset.subject, preheader: preset.preheader, html: preset.html, template: 'raw', from: 'Kass, Kerri & Chevvy', lockMode: true } : {}), segment: s.id, segmentLabel: s.label, getSkip: () => skipSel.value || undefined, onSent: () => { C.store.audit(true).then(() => renderCampaigns(C, view)).catch(() => {}) } }))
+    host.appendChild(composer({ ...(s.filtered ? { recipients: s.members } : {}), ...(preset ? { subject: preset.subject, preheader: preset.preheader, html: preset.html, template: 'raw', from: 'Kass, Kerri & Chevvy', lockMode: true } : {}), segment: s.filtered ? undefined : s.id, segmentLabel: s.label, getSkip: () => skipSel.value || undefined, onSent: () => { C.store.audit(true).then(() => renderCampaigns(C, view)).catch(() => {}) } }))
   }
   sel.addEventListener('change', paint)
   const presetCard = card('Ready-made emails', 'Pre-written with the photo of the three of you. Pick one and it loads into the composer below with the audience chosen. You can change the audience, edit anything, and always send yourself a test first.', null,
     h('div', { class: 'list' }, EMAIL_PRESETS.map((p) => h('div', { class: 'li' },
       h('div', { class: 'grow', style: { minWidth: 0 } }, h('div', { style: { fontWeight: 600 } }, p.title), h('div', { class: 'tiny' }, p.desc)),
-      btn('Load this email', () => { preset = p; sel.value = p.segment; paint(); host.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, 'ghost')))), { flush: true })
+      btn('Load this email', async () => { if (p.only) { const d = await run(null, () => C.store.directory()); if (!d) return; dirVendors = d.vendors || [] } preset = p; sel.value = p.segment; paint(); host.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, 'ghost')))), { flush: true })
   view.appendChild(presetCard)
   view.appendChild(card('New campaign', 'Send an email or an app notification to any audience. Always send yourself a test first.', null, h('div', null, field('Audience', sel), field('Skip people already emailed by', skipSel, 'Use this to finish a send that stopped part way. Anyone that campaign emailed successfully is left out.'), host)))
   paint()
