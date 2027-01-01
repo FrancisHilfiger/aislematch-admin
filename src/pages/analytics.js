@@ -1,6 +1,7 @@
 import { h, clear, pct, plural, cap } from '../lib.js'
 import { card, stat, chart, hbars, pill, empty, COLORS } from '../ui.js'
 import { loading } from './shared.js'
+import { renderUsage } from './usage.js'
 
 const DAY = 86400000
 const dayKey = (t) => new Date(t + 10 * 3600000).toISOString().slice(0, 10)
@@ -14,9 +15,7 @@ export async function renderAnalytics(C, view) {
   const now = Date.now()
   const seenWithin = (list, days) => list.filter((x) => x.last_seen && now - new Date(x.last_seen) <= days * DAY).length
   const people = d.users.filter((u) => u.user_type === 'vendor' || u.user_type === 'couple')
-  view.appendChild(h('div', { class: 'grid g4' },
-    stat('Active today', seenWithin(people, 1), 'Signed in or used the app'), stat('Active this week', seenWithin(people, 7), `${pct(seenWithin(people, 7), people.length)}% of all accounts`),
-    stat('Active this month', seenWithin(people, 30), `${pct(seenWithin(people, 30), people.length)}% of all accounts`), stat('Never come back', people.filter((u) => !u.last_seen || (now - new Date(u.last_seen)) > 30 * DAY).length, 'Not seen in 30+ days')))
+  try { await renderUsage(C, view, d, act) } catch (e) { view.appendChild(card('Usage', null, null, h('div', { class: 'note warn' }, 'Could not load usage: ' + e.message))) }
 
   // cumulative growth
   const days = 90, labels = [], vend = [], coup = [], idx = new Map()
