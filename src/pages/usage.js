@@ -67,6 +67,44 @@ export async function renderUsage(C, view, d, act) {
     stat('Swipes that matched today', matchesToday.length, 'Couples matching with vendors', { onClick: () => matchesToday.length && peopleModal('Matches today', 'Couples who matched with a vendor today.', matchesToday.map((m) => { const c = d.coupleById.get(m.couple_id); const u = c && d.userById.get(c.user_id); const p = u ? personOf(d, u) : { id: m.couple_id, name: c && c.derived ? c.derived.display : 'Couple', email: '', kind: 'Couple', detail: '' }; return { ...p, detail: `matched ${d.nameOfVendor(m.vendor_id)}`, when: m.created_at } }), d, { whenLabel: 'Matched' }) }),
     stat('Bookings today', bookingsToday.length, msgsToday === null ? 'Booking requests made' : `${num(msgsToday)} messages sent today`)))
 
+  const srcHost = h('div', { style: { marginTop: '16px' } })
+  view.appendChild(srcHost)
+  let srcRange = 1
+  const srcOf = (r) => {
+    if (r.on_waitlist) return 'From the waitlist'
+    if (r.founding_invite) return 'Founding invite'
+    if (r.ref_code || r.has_referrer) return 'Referral'
+    if (r.user_type === 'vendor') return r.trial_source === 'launch_promo' ? 'Direct (launch promo)' : 'Direct sign-up'
+    return 'Direct sign-up'
+  }
+  async function loadSources() {
+    clear(srcHost)
+    srcHost.appendChild(skelBlock(4))
+    const from = new Date(sydneyStartOfDay(now, srcRange - 1)).toISOString()
+    const { data, error } = await C.sb.rpc('admin_signup_sources', { p_from: from })
+    clear(srcHost)
+    const bar = h('div', { class: 'chips', style: { marginBottom: '14px' } }, [[1, 'Today'], [7, 'Last 7 days'], [30, 'Last 30 days'], [365, 'All time']].map(([n, l]) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(srcRange === n), onclick: () => { srcRange = n; loadSources() } }, l)))
+    srcHost.appendChild(h('div', { class: 'row', style: { justifyContent: 'space-between', marginBottom: '8px' } }, h('h3', { style: { margin: 0 } }, 'Where sign-ups come from'), bar))
+    if (error) { srcHost.appendChild(card('Sign-up sources', null, null, h('div', { class: 'note warn' }, 'Could not load sign-up sources: ' + error.message))); return }
+    const rows = (data || []).map((r) => { const p = uMap.get(r.user_id) || { id: r.user_id, name: 'Unknown account', email: '', kind: r.user_type === 'vendor' ? 'Vendor' : 'Couple', detail: '' }; const src = srcOf(r); const extra = r.user_type === 'couple' && src === 'Direct sign-up' && r.how_heard ? `Said: ${String(r.how_heard).replace(/_/g, ' ')}` : ''; return { ...p, when: r.created_at, src, wl: !!r.on_waitlist, type: r.user_type, extra } })
+    if (!rows.length) { srcHost.appendChild(card('Sign-up sources', null, null, empty('No sign-ups in this period', 'New accounts will show here with where they came from.'))); return }
+    const wl = rows.filter((r) => r.wl), direct = rows.filter((r) => !r.wl)
+    const cols = [{ key: 'src', label: 'Came from', render: (r) => h('div', null, r.src, r.extra ? h('div', { class: 'tiny' }, r.extra) : null), sort: (r) => r.src, csv: (r) => r.src + (r.extra ? ' (' + r.extra + ')' : '') }]
+    const open = (t, list) => list.length && peopleModal(t, 'Matched by email against the waitlists.', list, d, { whenLabel: 'Joined', cols })
+    srcHost.appendChild(h('div', { class: 'grid g3', style: { marginBottom: '12px' } },
+      stat('New sign-ups', rows.length, `${rows.filter((r) => r.type === 'couple').length} couples · ${rows.filter((r) => r.type === 'vendor').length} vendors`, { onClick: () => open('All new sign-ups', rows) }),
+      stat('From the waitlist', wl.length, `${rows.length ? Math.round((wl.length / rows.length) * 100) : 0}% of sign-ups`, { onClick: () => open('Sign-ups from the waitlist', wl) }),
+      stat('Not on the waitlist', direct.length, 'Found us another way', { onClick: () => open('Sign-ups not on the waitlist', direct) })))
+    const group = (type) => {
+      const list = rows.filter((r) => r.type === type), m = new Map()
+      list.forEach((r) => m.set(r.src, (m.get(r.src) || 0) + 1))
+      return card(type === 'vendor' ? 'Vendors: where they came from' : 'Couples: where they came from', 'Click a line to see who', null,
+        list.length ? h('div', null, ...[...m.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => h('div', { style: { cursor: 'pointer' }, onclick: () => open(`${type === 'vendor' ? 'Vendors' : 'Couples'}: ${k}`, list.filter((r) => r.src === k)) }, hbars([{ label: k, value: v, display: `${v} · ${Math.round((v / list.length) * 100)}%` }], { tone: 'gold' })))) : empty('None in this period'))
+    }
+    srcHost.appendChild(h('div', { class: 'grid g2' }, group('couple'), group('vendor')))
+  }
+  loadSources()
+
   const host = h('div', { style: { marginTop: '16px' } })
   view.appendChild(host)
   let range = 1
