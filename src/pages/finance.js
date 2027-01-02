@@ -290,14 +290,42 @@ function pricingTab(C, prices, approvals, reload) {
     card('Change a price', 'Create the new monthly price in Stripe first, then paste its ID here.', null, h('div', { class: 'stack' }, field('Plan', tierDd), field('Stripe price ID', priceIn), h('div', { class: 'row', style: { gap: '8px' } }, check, send), result)))
 }
 
+function appleTab(C, as, reload) {
+  const call = async (action) => {
+    const r = await C.sb.functions.invoke('apple-finance', { body: { action } })
+    let d = r.data
+    if (r.error && r.error.context && r.error.context.json) { try { d = await r.error.context.json() } catch (e) {} }
+    return d || { error: (r.error && r.error.message) || 'Something went wrong' }
+  }
+  const months = (as && as.months) || []
+  const byMonth = new Map()
+  months.forEach((m) => { const r = byMonth.get(m.month) || { month: m.month, items: [] }; r.items.push(m); byMonth.set(m.month, r) })
+  const rows = [...byMonth.values()].sort((a, b) => b.month.localeCompare(a.month))
+  const run = (action, label) => btn(label, async (e) => {
+    const b = e.currentTarget; b.disabled = true
+    const d = await call(action)
+    b.disabled = false
+    if (d.ok) { toast(action === 'test' ? 'Apple accepted the key.' : 'Pulled ' + d.rows + ' month rows from Apple.'); reload() } else toast(d.error || 'Apple sync failed', true)
+  }, action === 'sync' ? 'primary' : '')
+  return h('div', { class: 'stack' },
+    h('div', { class: 'note' }, 'Apple pays about 30 to 45 days after its fiscal month ends. These are the proceeds Apple reports for each month, after Apple\'s fee. Match them against the bank lines on the Xero tab when the payout lands.'),
+    h('div', { class: 'row', style: { gap: '8px' } }, run('test', 'Test the Apple connection'), run('sync', 'Sync Apple finance reports')),
+    as && as.last_sync_at ? h('div', { class: 'tiny' }, 'Last sync ' + ago(as.last_sync_at) + '. ' + (as.last_message || '')) : h('div', { class: 'tiny' }, 'Not synced yet.'),
+    card('Apple proceeds by month', 'Developer proceeds as reported by Apple', null, rows.length ? dataTable({ rows, idOf: (r) => r.month, pageSize: 14, columns: [
+      { key: 'm', label: 'Fiscal month', render: (r) => MONTHS[Number(r.month.slice(5)) - 1] + ' ' + r.month.slice(0, 4), sort: (r) => r.month, firstDir: 'desc' },
+      { key: 'u', label: 'Units', render: (r) => r.items.reduce((a, x) => a + Number(x.units), 0), sort: (r) => r.items.reduce((a, x) => a + Number(x.units), 0) },
+      { key: 'p', label: 'Proceeds', render: (r) => r.items.map((x) => fmtMoney(Number(x.proceeds), 2) + ' ' + x.currency).join(' · '), sort: (r) => r.items.reduce((a, x) => a + Number(x.proceeds), 0) }] }) : empty('No Apple data yet', 'Press Test the Apple connection first, then Sync.'), { flush: true }))
+}
+
 export async function renderFinance(C, view) {
   loading(view, 6)
-  let entries = [], approvals = [], stripe = null, err = null, xs = null, prices = []
+  let entries = [], approvals = [], stripe = null, err = null, xs = null, prices = [], as = null
   const load = async () => {
     const [e, a] = await Promise.all([C.sb.rpc('admin_list_finance'), C.sb.rpc('admin_list_approvals')])
     if (e.error) throw e.error
     entries = e.data || []; approvals = a.data || []
     const x = await C.sb.rpc('admin_xero_state'); xs = x.error ? null : x.data
+    const ap = await C.sb.rpc('admin_apple_state'); as = ap.error ? null : ap.data
     const pr = await C.sb.rpc('admin_list_pricing'); prices = pr.error ? [] : (pr.data || [])
   }
   try { await load() } catch (e) { err = e }
@@ -310,10 +338,10 @@ export async function renderFinance(C, view) {
   const paint = () => {
     clear(bar)
     const pend = approvals.filter((a) => a.status === 'pending').length
-    ;[['overview', 'Overview'], ['ledger', 'Ledger'], ['approvals', 'Approvals' + (pend ? ` (${pend})` : '')], ['pricing', 'Pricing'], ['xero', 'Xero']].forEach(([id, l]) => bar.appendChild(h('button', { class: 'btn pillbtn' + (tab === id ? ' primary' : ''), onclick: () => { tab = id; paint() } }, l)))
+    ;[['overview', 'Overview'], ['ledger', 'Ledger'], ['approvals', 'Approvals' + (pend ? ` (${pend})` : '')], ['pricing', 'Pricing'], ['xero', 'Xero'], ['apple', 'Apple']].forEach(([id, l]) => bar.appendChild(h('button', { class: 'btn pillbtn' + (tab === id ? ' primary' : ''), onclick: () => { tab = id; paint() } }, l)))
     clear(body)
     const reload = async () => { try { await load() } catch (e) { toast(e.message, true) } paint() }
-    body.appendChild(tab === 'overview' ? overview(C, entries, stripe, approvals) : tab === 'ledger' ? ledger(C, entries, approvals, reload) : tab === 'approvals' ? approvalsTab(C, approvals, reload) : tab === 'pricing' ? pricingTab(C, prices, approvals, reload) : xeroTab(C, xs, entries, reload))
+    body.appendChild(tab === 'overview' ? overview(C, entries, stripe, approvals) : tab === 'ledger' ? ledger(C, entries, approvals, reload) : tab === 'approvals' ? approvalsTab(C, approvals, reload) : tab === 'pricing' ? pricingTab(C, prices, approvals, reload) : tab === 'apple' ? appleTab(C, as, reload) : xeroTab(C, xs, entries, reload))
   }
   const msg = { connected: 'Xero is connected.', declined: 'Xero was not connected. You chose not to allow it.', expired: 'That connection took too long. Please try again.', nosecret: 'The Xero secret is missing on the server.', tokenfail: 'Xero would not complete the connection. Please try again.', notenant: 'No Xero organisation was selected.', invalid: 'The connection link was not valid.', savefail: 'The connection could not be saved.' }
   const qm = (location.hash.match(/xero-([a-z]+)/) || [])[1]
