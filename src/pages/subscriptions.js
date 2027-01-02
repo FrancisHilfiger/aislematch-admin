@@ -24,6 +24,13 @@ export async function renderSubscriptions(C, view) {
       stat('Active', s.counts.active || 0, `${s.counts.past_due || 0} past due · ${s.counts.canceled || 0} cancelled`),
       stat('Stripe balance', s.balance ? fmtMoney(s.balance.available) : '—', s.balance ? `${fmtMoney(s.balance.pending)} pending` : '')))
 
+    const fp = new Map()
+    s.subs.filter((x) => x.status === 'trialing' && x.trial_end).forEach((x) => { const k = fmtUnix(x.trial_end); const r = fp.get(k) || { k, t: x.trial_end, n: 0, amt: 0, nc: 0 }; r.n++; r.amt += Number(x.monthly) || 0; fp.set(k, r) })
+    const noCard = d.vendors.filter((v) => v.derived.sub_state === 'trialing' && !v.stripe_subscription_id && !v.is_free_forever && v.trial_ends_at)
+    noCard.forEach((v) => { const t = Math.floor(new Date(v.trial_ends_at).getTime() / 1000); const k = fmtUnix(t); const r = fp.get(k) || { k, t, n: 0, amt: 0, nc: 0 }; r.nc++; fp.set(k, r) })
+    const fpRows = [...fp.values()].sort((a, b) => a.t - b.t)
+    if (fpRows.length) view.appendChild(card('First payments coming up', 'When trials turn into paying subscriptions. Only vendors with a card saved will be charged.', null, h('div', { class: 'list' }, fpRows.map((r) => h('div', { class: 'li' }, h('div', { class: 'grow' }, h('div', { style: { fontWeight: 600 } }, r.k), h('div', { class: 'tiny' }, `${r.n} with a card saved${r.nc ? ` · ${r.nc} with no card yet` : ''}`)), pill(fmtMoney(r.amt, 0) + ' expected', 'gold', true)))), { flush: true }))
+
     const months = Object.keys(s.revenue_by_month).sort()
     view.appendChild(h('div', { class: 'grid g21' },
       card('Revenue by month', 'Paid invoices, AUD', null, months.length ? chart({ labels: months.map(monthLabel), kind: 'bars', height: 240, yFmt: (n) => '$' + n, series: [{ name: 'Revenue', color: COLORS.gold, values: months.map((m) => s.revenue_by_month[m]) }] }) : empty('No paid invoices yet')),
@@ -43,7 +50,7 @@ export async function renderSubscriptions(C, view) {
         { key: 'v', label: 'Vendor', render: (x) => x.vendor_name ? h('div', null, h('div', { style: { fontWeight: 600 } }, x.vendor_name), h('div', { class: 'tiny' }, x.customer_email || '')) : h('div', null, h('span', { class: 'faint' }, 'Not linked'), h('div', { class: 'tiny' }, x.customer_email || x.customer_id)), sort: (x) => x.vendor_name || x.customer_email, csv: (x) => x.vendor_name || x.customer_email || '' },
         { key: 'st', label: 'Status', render: (x) => h('span', { class: 'row' }, subPill(x.status), x.cancel_at_period_end ? pill('Ending', 'warn', true) : null), sort: (x) => x.status, csv: (x) => x.status },
         { key: 'm', label: 'Per month', render: (x) => fmtMoney(x.monthly, 2), sort: (x) => x.monthly, csv: (x) => x.monthly, align: 'right' },
-        { key: 'next', label: 'Next charge / ends', render: (x) => (x.status === 'trialing' ? 'Trial ends ' + fmtUnix(x.trial_end) : x.period_end ? fmtUnix(x.period_end) : '—'), sort: (x) => x.period_end || 0, csv: (x) => x.period_end || '' },
+        { key: 'next', label: 'Next charge / ends', render: (x) => (x.status === 'trialing' ? 'First payment ' + fmtMoney(x.monthly, 0) + ' on ' + fmtUnix(x.trial_end) : x.period_end ? fmtUnix(x.period_end) : '—'), sort: (x) => x.period_end || 0, csv: (x) => x.period_end || '' },
         { key: 'created', label: 'Started', render: (x) => fmtUnix(x.created), sort: (x) => x.created, csv: (x) => x.created, firstDir: 'desc' },
       ],
     })

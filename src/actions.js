@@ -131,6 +131,7 @@ export function stripePanel(d, reload) {
     ['Plan (our records)', h('span', { class: 'row' }, pill(cap(p.subscription_tier) || 'No tier', 'gold', true), pill(cap(p.subscription_status) || 'No status', subTone[(p.subscription_status || '').toLowerCase()] || '')) ],
     ['Founding vendor', p.is_founding_vendor ? 'Yes, price locked' : 'No'],
     ['Trial ends', p.trial_ends_at ? `${fmtDate(p.trial_ends_at)} (${daysFromNow(p.trial_ends_at)} days)` : '—'],
+    ...((p.subscription_status || '').toLowerCase() === 'trialing' && p.trial_ends_at && !p.is_free_forever ? [['First payment', (p.subscription_tier === 'featured' ? 'A$69' : 'A$49') + ' on ' + fmtDate(p.trial_ends_at) + (p.stripe_subscription_id ? '' : ' (no card on file yet)')]] : []),
     ['Current period ends', p.current_period_end ? fmtDate(p.current_period_end) : '—'],
     ['Stripe customer', p.stripe_customer_id || '—'],
     ['Stripe subscription', p.stripe_subscription_id || '—'],
