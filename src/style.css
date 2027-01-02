@@ -573,3 +573,11 @@ table.t td{border-bottom:1px solid var(--line)}
 .dpd.on{background:var(--ink);color:#fff}
 .pillbtn{border-radius:100px}
 .stack{display:flex;flex-direction:column;gap:16px}
+
+.top { flex-wrap: wrap; row-gap: 10px; }
+.top .grow { flex: 1 1 260px; min-width: 260px; }
+.top h1, .top .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top .goalshost { margin-left: auto; }
+.searchbtn { min-width: 200px; }
+@media (max-width: 1240px) { .searchbtn .lbl, .searchbtn kbd { display: none; } .searchbtn { min-width: 0; width: 40px; padding: 0; justify-content: center; } }
+@media (max-width: 900px) { .top .grow { flex: 1 1 0; min-width: 0; } .top .goalshost { order: 5; flex: 1 0 100%; margin-left: 0; } .goalsbtn { width: 100%; justify-content: space-between; } }
