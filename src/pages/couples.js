@@ -63,7 +63,11 @@ export async function openCouple(id) {
       h('button', { class: 'iconbtn', 'aria-label': 'Close', onclick: dr.close }, icon('x'))))
     top.appendChild(h('div', { class: 'row wrap', style: { margin: '14px 0 4px' } },
       btn('Email', () => openComposer('Email ' + dd.display, { recipients: [memberOfCouple(cp)], segmentLabel: dd.display, mode: 'email' }), 'ghost sm', 'mail'),
-      btn('Push', () => openComposer('Push to ' + dd.display, { recipients: [memberOfCouple(cp)], segmentLabel: dd.display, mode: 'push' }), 'ghost sm', 'bolt')))
+      btn('Push', () => openComposer('Push to ' + dd.display, { recipients: [memberOfCouple(cp)], segmentLabel: dd.display, mode: 'push' }), 'ghost sm', 'bolt'),
+      btn('Reset swipe deck', async () => {
+        if (!(await confirmDialog({ title: 'Reset swipe deck?', body: `Every vendor ${dd.display} swiped left on will come back into their deck. Vendors they saved stay hidden from the deck and stay in their saved list.`, confirmText: 'Reset deck' }))) return
+        try { const { data, error } = await C.sb.rpc('admin_reset_swipe_deck', { p_couple_id: id }); if (error) throw error; toast(data ? `${data} passed vendors are back in their deck` : 'Nothing to reset, they have not passed on anyone', !data); C.store.invalidate('audit') } catch (e) { toast(e.message || 'Could not reset the deck', true) }
+      }, 'ghost sm', 'refresh')))
     clear(tabsHost); tabsHost.appendChild(tabs(TABS.map(([i, l]) => ({ id: i, label: l })), tab, (t) => { tab = t; body() }))
     body()
   }
