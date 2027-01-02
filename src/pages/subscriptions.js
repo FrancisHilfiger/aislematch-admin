@@ -25,11 +25,20 @@ export async function renderSubscriptions(C, view) {
       stat('Stripe balance', s.balance ? fmtMoney(s.balance.available) : '—', s.balance ? `${fmtMoney(s.balance.pending)} pending` : '')))
 
     const fp = new Map()
-    s.subs.filter((x) => x.status === 'trialing' && x.trial_end).forEach((x) => { const k = fmtUnix(x.trial_end); const r = fp.get(k) || { k, t: x.trial_end, n: 0, amt: 0, nc: 0 }; r.n++; r.amt += Number(x.monthly) || 0; fp.set(k, r) })
+    const billable = s.subs.filter((x) => x.status === 'trialing' && x.trial_end && !x.cancel_at_period_end)
+    billable.forEach((x) => { const k = fmtUnix(x.trial_end); const r = fp.get(k) || { k, t: x.trial_end, n: 0, amt: 0, nc: 0 }; r.n++; r.amt += Number(x.monthly) || 0; fp.set(k, r) })
     const noCard = d.vendors.filter((v) => v.derived.sub_state === 'trialing' && !v.stripe_subscription_id && !v.is_free_forever && v.trial_ends_at)
     noCard.forEach((v) => { const t = Math.floor(new Date(v.trial_ends_at).getTime() / 1000); const k = fmtUnix(t); const r = fp.get(k) || { k, t, n: 0, amt: 0, nc: 0 }; r.nc++; fp.set(k, r) })
     const fpRows = [...fp.values()].sort((a, b) => a.t - b.t)
-    if (fpRows.length) view.appendChild(card('First payments coming up', 'When trials turn into paying subscriptions. Only vendors with a card saved will be charged.', null, h('div', { class: 'list' }, fpRows.map((r) => h('div', { class: 'li' }, h('div', { class: 'grow' }, h('div', { style: { fontWeight: 600 } }, r.k), h('div', { class: 'tiny' }, `${r.n} with a card saved${r.nc ? ` · ${r.nc} with no card yet` : ''}`)), pill(fmtMoney(r.amt, 0) + ' expected', 'gold', true)))), { flush: true }))
+    if (fpRows.length) view.appendChild(card('First payments coming up', 'When trials turn into paying subscriptions. The amount assumes every subscription on Stripe pays. Some may not have a card saved yet, so it can come in lower.', null, h('div', { class: 'list' }, fpRows.map((r) => h('div', { class: 'li' }, h('div', { class: 'grow' }, h('div', { style: { fontWeight: 600 } }, r.k), h('div', { class: 'tiny' }, `${r.n} on a Stripe plan${r.nc ? ` · ${r.nc} not on a plan yet, so nothing will be charged` : ''}`)), pill(fmtMoney(r.amt, 0) + ' if all pay', 'gold', true)))), { flush: true }))
+    const mkeys = [], mtot = new Map()
+    const nowD = new Date()
+    for (let i = 0; i < 6; i++) { const dt = new Date(Date.UTC(nowD.getUTCFullYear(), nowD.getUTCMonth() + i, 1)); mkeys.push(dt.toISOString().slice(0, 7)); mtot.set(dt.toISOString().slice(0, 7), { amt: 0, n: 0 }) }
+    billable.forEach((x) => {
+      const first = new Date(x.trial_end * 1000)
+      for (let m = 0; m < 6; m++) { const c = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + m, first.getUTCDate(), first.getUTCHours(), first.getUTCMinutes())); const r = mtot.get(c.toISOString().slice(0, 7)); if (r) { r.amt += Number(x.monthly) || 0; r.n++ } }
+    })
+    view.appendChild(card('Billing forecast by month', 'Each vendor is charged on their first payment date, then again every month on the same date. Assumes every Stripe subscription pays.', null, h('div', { class: 'list' }, mkeys.map((k) => { const r = mtot.get(k); const [y, m] = k.split('-'); return h('div', { class: 'li' }, h('div', { class: 'grow' }, h('div', { style: { fontWeight: 600 } }, new Date(Date.UTC(+y, +m - 1, 1)).toLocaleDateString('en-AU', { month: 'long', year: 'numeric', timeZone: 'UTC' })), h('div', { class: 'tiny' }, r.n ? `${r.n} payments` : 'No payments')), pill(fmtMoney(r.amt, 0), r.amt ? 'gold' : '', true)) })), { flush: true }))
 
     const months = Object.keys(s.revenue_by_month).sort()
     view.appendChild(h('div', { class: 'grid g21' },
