@@ -241,7 +241,7 @@ function xeroTab(C, xs, entries, reload) {
       ] }) : empty('No bank lines yet', 'Press Sync now to pull them from Xero.'), { flush: true }))
 }
 
-function pricingTab(C, prices, reload) {
+function pricingTab(C, prices, approvals, reload) {
   const active = prices.filter((p) => p.is_active)
   const priceIn = h('input', { class: 'input', placeholder: 'price_…' })
   const tierDd = dropdown(['Standard', 'Featured'], 'Standard')
@@ -268,6 +268,15 @@ function pricingTab(C, prices, reload) {
   return h('div', { class: 'stack' },
     h('div', { class: 'note' }, 'What new non-founding vendors are billed. The amount always comes from Stripe itself, so it cannot disagree with what is charged. Changing it needs all three approvals. Vendors already subscribed are not changed.'),
     card('Live prices', 'Used for every new non-founding subscription', null, h('div', { class: 'stack' }, active.map((p) => h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('div', null, h('div', { style: { fontWeight: 600 } }, cap(p.tier)), h('div', { class: 'tiny mono' }, p.stripe_price_id)), h('div', { style: { fontWeight: 600 } }, fmtMoney(p.amount_cents / 100, 2) + ' a month'))))),
+    card('Price history', 'Every price that has been live, newest first', null, dataTable({ rows: prices, idOf: (p) => p.id, pageSize: 10, defaultSort: { col: 'w', dir: 'desc' }, columns: [
+      { key: 'w', label: 'Set on', render: (p) => fmtDate(p.active_from || p.created_at), sort: (p) => p.active_from || p.created_at, firstDir: 'desc' },
+      { key: 't', label: 'Plan', render: (p) => cap(p.tier), sort: (p) => p.tier },
+      { key: 'a', label: 'Price', render: (p) => fmtMoney(p.amount_cents / 100, 2) + ' a month', sort: (p) => p.amount_cents },
+      { key: 's', label: 'Status', render: (p) => pill(p.is_active ? 'Live' : 'Retired', p.is_active ? 'ok' : '', true), sort: (p) => String(p.is_active) },
+      { key: 'i', label: 'Stripe price', render: (p) => h('span', { class: 'tiny mono' }, p.stripe_price_id) },
+      { key: 'n', label: 'Note', render: (p) => h('span', { class: 'tiny' }, p.notes || '') },
+    ] }), { flush: true }),
+    card('Approval trail', 'Who approved each price change', null, (() => { const rows = approvals.filter((a) => a.action_type === 'pricing_set'); return rows.length ? h('div', { class: 'stack' }, rows.map((a) => h('div', null, h('div', { style: { fontWeight: 600 } }, a.summary), h('div', { class: 'tiny' }, `${cap(a.status)} · requested by ${name(a.requested_by)} on ${fmtDateTime(a.created_at)}${a.resolved_at ? ' · finished ' + fmtDateTime(a.resolved_at) : ''}`), h('div', { class: 'tiny' }, (a.votes || []).map((v) => `${name(v.admin_email)} ${v.vote === 'approve' ? 'approved' : 'rejected'} ${fmtDateTime(v.created_at)}`).join(' · '))))) : h('div', { class: 'tiny' }, 'No price changes have been made through the admin yet.') })()),
     card('Change a price', 'Create the new monthly price in Stripe first, then paste its ID here.', null, h('div', { class: 'stack' }, field('Plan', tierDd), field('Stripe price ID', priceIn), h('div', { class: 'row', style: { gap: '8px' } }, check, send), result)))
 }
 
@@ -294,7 +303,7 @@ export async function renderFinance(C, view) {
     ;[['overview', 'Overview'], ['ledger', 'Ledger'], ['approvals', 'Approvals' + (pend ? ` (${pend})` : '')], ['pricing', 'Pricing'], ['xero', 'Xero']].forEach(([id, l]) => bar.appendChild(h('button', { class: 'btn pillbtn' + (tab === id ? ' primary' : ''), onclick: () => { tab = id; paint() } }, l)))
     clear(body)
     const reload = async () => { try { await load() } catch (e) { toast(e.message, true) } paint() }
-    body.appendChild(tab === 'overview' ? overview(C, entries, stripe, approvals) : tab === 'ledger' ? ledger(C, entries, reload) : tab === 'approvals' ? approvalsTab(C, approvals, reload) : tab === 'pricing' ? pricingTab(C, prices, reload) : xeroTab(C, xs, entries, reload))
+    body.appendChild(tab === 'overview' ? overview(C, entries, stripe, approvals) : tab === 'ledger' ? ledger(C, entries, reload) : tab === 'approvals' ? approvalsTab(C, approvals, reload) : tab === 'pricing' ? pricingTab(C, prices, approvals, reload) : xeroTab(C, xs, entries, reload))
   }
   const msg = { connected: 'Xero is connected.', declined: 'Xero was not connected. You chose not to allow it.', expired: 'That connection took too long. Please try again.', nosecret: 'The Xero secret is missing on the server.', tokenfail: 'Xero would not complete the connection. Please try again.', notenant: 'No Xero organisation was selected.', invalid: 'The connection link was not valid.', savefail: 'The connection could not be saved.' }
   const qm = (location.hash.match(/xero-([a-z]+)/) || [])[1]
