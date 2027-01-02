@@ -9,6 +9,7 @@ import { renderVendors, openVendor } from './pages/vendors.js'
 import { renderCouples, openCouple } from './pages/couples.js'
 import { renderAccounts, openAccount } from './pages/accounts.js'
 import { renderSubscriptions } from './pages/subscriptions.js'
+import { renderFinance } from './pages/finance.js'
 import { renderBookings } from './pages/bookings.js'
 import { renderConversations } from './pages/conversations.js'
 import { renderPhotos } from './pages/photos.js'
@@ -42,6 +43,7 @@ const PAGES = {
   photos: { label: 'Photo review', icon: 'img', sub: 'Every vendor photo in one place. Remove anything that should not be there.', render: renderPhotos },
   documents: { label: 'Documents', icon: 'folder', sub: 'Insurance, licences and certificates vendors have uploaded. Verify them and track expiry dates.', render: renderDocuments },
   reports: { label: 'Reports', icon: 'flag', sub: 'Flagged content and website health.', render: renderReports },
+  finance: { label: 'Finance', icon: 'card', sub: 'Income, expenses, receipts and approvals. Every change needs all three of you.', render: renderFinance },
   analytics: { label: 'Analytics', icon: 'chart', sub: 'Growth, engagement, geography and category supply.', render: renderAnalytics },
   referrals: { label: 'Referrals', icon: 'link', sub: 'Who referred who, who is waiting on a first payment, and free months earned.', render: renderReferrals },
   campaigns: { label: 'Campaigns', icon: 'mail', sub: 'Email and push notifications to any audience.', render: renderCampaigns },
@@ -53,7 +55,7 @@ const PAGES = {
 const NAV = [
   ['', ['overview', 'insights']],
   ['People', ['vendors', 'couples', 'accounts', 'audiences', 'waitlist']],
-  ['Money', ['subscriptions']],
+  ['Money', ['subscriptions', 'finance']],
   ['Marketplace', ['bookings', 'conversations', 'photos', 'documents', 'reports']],
   ['Growth', ['analytics', 'referrals', 'campaigns', 'announcements']],
   ['Admin', ['audit', 'launch', 'system']],
