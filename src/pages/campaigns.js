@@ -36,7 +36,7 @@ export async function renderCampaigns(C, view) {
     clear(host)
     let s = segments.find((x) => x.id === sel.value)
     if (s && preset && preset.only && sel.value === preset.segment) {
-      const ids = new Set((dirVendors || []).filter((v) => !!v.is_founding_vendor === (preset.only === 'founding') && (!preset.nocard || (v.derived.sub_state === 'trialing' && !v.stripe_subscription_id && !v.is_free_forever))).map((v) => 'vendor:' + v.id))
+      const ids = new Set((dirVendors || []).filter((v) => !!v.is_founding_vendor === (preset.only === 'founding') && (!preset.nocard || v.no_card)).map((v) => 'vendor:' + v.id))
       s = { ...s, id: s.id + ':' + preset.only, label: preset.label, members: s.members.filter((m) => ids.has(m.key)), filtered: true }
     }
     if (!s) { host.appendChild(empty('Pick an audience', 'Every list on the Audiences page can be emailed or pushed from here.')); return }

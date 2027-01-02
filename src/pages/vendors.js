@@ -24,6 +24,7 @@ export async function renderVendors(C, view) {
     filters: [
       { label: 'Onboarding', options: [['yes', 'Onboarded'], ['no', 'Not onboarded']], test: (v, x) => (x === 'yes') === v.derived.onboarded },
       { label: 'Visibility', options: [['live', 'Live'], ['off', 'Offline']], test: (v, x) => (x === 'live') === v.derived.live },
+      { label: 'Card', options: [['nocard', 'No card on file']], test: (v, x) => !!v.no_card },
       { label: 'Plan', options: [['active', 'Active'], ['trialing', 'Trialling'], ['past_due', 'Past due'], ['canceled', 'Cancelled'], ['none', 'No plan']], test: (v, x) => v.derived.sub_state === x },
       { label: 'Tier', options: [['standard', 'Standard'], ['featured', 'Featured']], test: (v, x) => v.derived.tier === x },
       { label: 'Paying via', options: [['stripe', 'Stripe'], ['apple_or_other', 'Apple or free'], ['none', 'Not paying']], test: (v, x) => v.derived.paying_via === x },
@@ -37,7 +38,7 @@ export async function renderVendors(C, view) {
       { key: 'cat', label: 'Category', render: (v) => v.categories.map((c) => c.name).join(', ') || h('span', { class: 'faint' }, 'None'), sort: (v) => v.categories[0] && v.categories[0].name, csv: (v) => v.categories.map((c) => c.name).join('; ') },
       { key: 'loc', label: 'Location', render: (v) => [v.suburb || v.city, v.state].filter(Boolean).join(', ') || '—', sort: (v) => v.state, csv: (v) => [v.suburb || v.city, v.state].filter(Boolean).join(', ') },
       { key: 'onb', label: 'Onboarded', render: (v) => yesNo(v.derived.onboarded), sort: (v) => (v.derived.onboarded ? 1 : 0), csv: (v) => (v.derived.onboarded ? 'yes' : 'no') },
-      { key: 'plan', label: 'Plan', render: (v) => h('span', { class: 'row' }, subPill(v.derived.sub_state), v.derived.tier ? h('span', { class: 'tiny' }, cap(v.derived.tier)) : null), sort: (v) => v.derived.sub_state, csv: (v) => `${v.derived.sub_state} ${v.derived.tier || ''}`.trim() },
+      { key: 'plan', label: 'Plan', render: (v) => h('span', { class: 'row' }, subPill(v.derived.sub_state), v.no_card ? pill('No card', 'red', true) : null, v.derived.tier ? h('span', { class: 'tiny' }, cap(v.derived.tier)) : null), sort: (v) => v.derived.sub_state, csv: (v) => `${v.derived.sub_state} ${v.derived.tier || ''}`.trim() },
       { key: 'via', label: 'Paying via', render: (v) => ({ stripe: 'Stripe', apple_or_other: 'Apple / free', none: '—' })[v.derived.paying_via], sort: (v) => v.derived.paying_via, csv: (v) => v.derived.paying_via },
       { key: 'live', label: 'Visibility', render: (v) => livePill(v.derived.live), sort: (v) => (v.derived.live ? 1 : 0), csv: (v) => (v.derived.live ? 'live' : 'offline') },
       { key: 'health', label: 'Listing health', render: (v) => pill(v.derived.health + '%', v.derived.health >= 75 ? 'ok' : v.derived.health >= 50 ? 'warn' : 'bad', true), sort: (v) => v.derived.health, csv: (v) => v.derived.health },

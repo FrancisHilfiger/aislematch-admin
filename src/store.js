@@ -45,6 +45,16 @@ export function makeStore(C) {
     // reads (cached until refresh)
     async directory(force) {
       const d = await get('directory', 'directory', {}, force)
+      if (!d._cardDone) {
+        d._cardDone = true
+        let cs = new Map()
+        try { const r = await C.sb.rpc('admin_card_status'); (r.data || []).forEach((x) => cs.set(x.vendor_id, x)) } catch (e) {}
+        ;(d.vendors || []).forEach((v) => {
+          const c = cs.get(v.id)
+          v.card_known = !!c
+          v.no_card = v.derived && v.derived.sub_state === 'trialing' && !v.is_free_forever && (!v.stripe_subscription_id || (c && c.has_card === false))
+        })
+      }
       if (!d._idx) index(d)
       return d
     },
