@@ -5,7 +5,7 @@ import { loading } from './shared.js'
 
 export async function renderPhotos(C, view) {
   loading(view, 6)
-  const d = await C.store.directory()
+  const d = await C.store.directory(true)
   clear(view)
   const all = []
   d.vendors.forEach((v) => (v.portfolio_photos || []).forEach((u) => all.push({ url: u, v })))

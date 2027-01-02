@@ -10,7 +10,7 @@ export function memberOfVendor(v) {
 
 export async function renderVendors(C, view) {
   loading(view, 8)
-  const d = await C.store.directory()
+  const d = await C.store.directory(true)
   clear(view)
   const catNames = uniq(d.vendors.flatMap((v) => v.categories.map((c) => c.name)))
   const t = dataTable({
