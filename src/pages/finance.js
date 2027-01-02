@@ -146,7 +146,16 @@ function overview(C, entries, stripe, approvals) {
   return box
 }
 
-function ledger(C, entries, reload) {
+function trailModal(e, approvals) {
+  const a = approvals.find((x) => x.id === e.approval_id)
+  const votes = a ? (a.votes || []) : []
+  modal({ title: e.description, body: h('div', { class: 'stack' },
+    h('div', { class: 'tiny' }, `${cap(e.kind)} of ${money(e.amount_cents)} on ${fmtDate(e.entry_date)}`),
+    a ? h('div', { class: 'stack' }, h('div', { style: { fontWeight: 600 } }, 'Approval trail'), h('div', { class: 'tiny' }, `Requested by ${name(a.requested_by)} on ${fmtDateTime(a.created_at)}`), ADMINS.map((m) => { const v = votes.find((x) => x.admin_email === m); return h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('span', null, name(m)), h('span', { class: 'tiny' }, v ? (v.vote === 'approve' ? 'Approved ' : 'Rejected ') + fmtDateTime(v.created_at) : 'No vote')) }), a.resolved_at ? h('div', { class: 'tiny' }, 'Completed ' + fmtDateTime(a.resolved_at)) : null) : h('div', { class: 'tiny' }, e.source === 'manual' ? 'Added before approvals were tracked.' : 'Came from ' + cap(e.source) + '.'),
+    e.notes ? h('div', null, h('div', { style: { fontWeight: 600 } }, 'Notes'), h('div', { class: 'tiny' }, e.notes)) : null) })
+}
+
+function ledger(C, entries, approvals, reload) {
   const box = h('div', { class: 'stack' })
   box.appendChild(h('div', null, btn('Add entry', () => entryModal(C, reload), 'primary', 'plus')))
   box.appendChild(card('Ledger', 'Every approved entry. Changes and removals need all three approvals.', null, dataTable({
@@ -159,6 +168,7 @@ function ledger(C, entries, reload) {
       { key: 's', label: 'Source', render: (e) => cap(e.source), sort: (e) => e.source, csv: (e) => e.source },
       { key: 'a', label: 'Amount', render: (e) => (e.kind === 'expense' ? '-' : '') + money(e.amount_cents), sort: (e) => Number(e.amount_cents), csv: (e) => cents(e.amount_cents) },
       { key: 'g', label: 'GST', render: (e) => money(e.gst_cents), sort: (e) => Number(e.gst_cents), csv: (e) => cents(e.gst_cents) },
+      { key: 'p', label: 'Approved', render: (e) => h('button', { class: 'linkbtn', onclick: () => trailModal(e, approvals) }, e.approval_id ? 'View trail' : 'Details') },
       { key: 'r', label: 'Receipt', render: (e) => e.receipt_path ? h('button', { class: 'linkbtn', onclick: () => openReceipt(C, e.receipt_path) }, 'View') : h('span', { class: 'tiny' }, 'None') },
       { key: 'o', label: '', render: (e) => h('button', { class: 'linkbtn', onclick: async () => { if (await confirmDialog({ title: 'Request removal?', body: 'This asks Kass, Kerri and Chevvy to approve removing this entry from the books.', confirm: 'Request removal' })) { if (await request(C, 'entry_delete', `Remove: ${e.description} (${money(e.amount_cents)})`, { id: e.id })) reload() } } }, 'Remove') },
     ] }), { flush: true }))
@@ -303,7 +313,7 @@ export async function renderFinance(C, view) {
     ;[['overview', 'Overview'], ['ledger', 'Ledger'], ['approvals', 'Approvals' + (pend ? ` (${pend})` : '')], ['pricing', 'Pricing'], ['xero', 'Xero']].forEach(([id, l]) => bar.appendChild(h('button', { class: 'btn pillbtn' + (tab === id ? ' primary' : ''), onclick: () => { tab = id; paint() } }, l)))
     clear(body)
     const reload = async () => { try { await load() } catch (e) { toast(e.message, true) } paint() }
-    body.appendChild(tab === 'overview' ? overview(C, entries, stripe, approvals) : tab === 'ledger' ? ledger(C, entries, reload) : tab === 'approvals' ? approvalsTab(C, approvals, reload) : tab === 'pricing' ? pricingTab(C, prices, approvals, reload) : xeroTab(C, xs, entries, reload))
+    body.appendChild(tab === 'overview' ? overview(C, entries, stripe, approvals) : tab === 'ledger' ? ledger(C, entries, approvals, reload) : tab === 'approvals' ? approvalsTab(C, approvals, reload) : tab === 'pricing' ? pricingTab(C, prices, approvals, reload) : xeroTab(C, xs, entries, reload))
   }
   const msg = { connected: 'Xero is connected.', declined: 'Xero was not connected. You chose not to allow it.', expired: 'That connection took too long. Please try again.', nosecret: 'The Xero secret is missing on the server.', tokenfail: 'Xero would not complete the connection. Please try again.', notenant: 'No Xero organisation was selected.', invalid: 'The connection link was not valid.', savefail: 'The connection could not be saved.' }
   const qm = (location.hash.match(/xero-([a-z]+)/) || [])[1]
