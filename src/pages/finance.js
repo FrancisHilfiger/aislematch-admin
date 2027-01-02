@@ -195,20 +195,60 @@ function approvalsTab(C, approvals, reload) {
   return box
 }
 
-function xeroTab(C) {
+function xeroTab(C, xs, entries, reload) {
+  const isSuper = C.me.email === SUPER
+  const call = async (action) => {
+    const r = await C.sb.functions.invoke('xero-api', { body: { action } })
+    let data = r.data
+    if (r.error && r.error.context && r.error.context.json) { try { data = await r.error.context.json() } catch (e) {} }
+    return data || { error: (r.error && r.error.message) || 'Something went wrong' }
+  }
+  if (!xs || !xs.connected) {
+    return h('div', { class: 'stack' }, card('Xero', 'Link the company Xero file so bank lines, invoices and receipts sit next to the rest of the finance section.', null, h('div', { class: 'stack' },
+      pill('Not connected', 'warn', true),
+      h('div', { class: 'tiny' }, 'Only Chevvy, as super admin, can connect or disconnect Xero. Xero will show the exact permissions on its own screen before anything is linked.'),
+      isSuper ? h('div', null, btn('Connect Xero', async (e) => { const b = e.currentTarget; b.disabled = true; const d = await call('connect_url'); if (d.url) location.href = d.url; else { toast(d.error || 'Could not start the connection', true); b.disabled = false } }, 'primary')) : h('div', { class: 'tiny' }, 'Ask Chevvy to connect it.'))))
+  }
+  const lines = xs.lines || []
+  const used = new Set()
+  const matchOf = (l) => {
+    const amt = Math.round(Math.abs(Number(l.total)) * 100)
+    const kind = l.line_type === 'RECEIVE' ? 'income' : 'expense'
+    const ld = new Date(l.line_date + 'T00:00:00').getTime()
+    const hit = entries.find((e) => !used.has(e.id) && e.kind === kind && Number(e.amount_cents) === amt && Math.abs(new Date(e.entry_date + 'T00:00:00').getTime() - ld) <= 7 * 86400000)
+    if (hit) used.add(hit.id)
+    return hit
+  }
+  const rows = lines.map((l) => ({ ...l, hit: matchOf(l) }))
+  const unmatched = rows.filter((r) => !r.hit).length
   return h('div', { class: 'stack' },
-    card('Xero', 'Link the company Xero file so receipts, bills and bank lines sit next to the rest of the finance section.', null, h('div', { class: 'stack' },
-      h('div', { class: 'pill warn nodot' }, 'Not connected yet'),
-      h('div', { class: 'tiny' }, 'Connecting needs a Xero developer app created under the company login, so the connection is authorised by you and not by anyone else. Once it is connected, receipts uploaded here are pushed to Xero as draft bills, and Xero invoices and bank lines are pulled into the ledger.'))))
+    h('div', { class: 'grid g4' },
+      stat('Xero file', xs.tenant_name || 'Connected', 'Connected by ' + name(xs.connected_by)),
+      stat('Last sync', xs.last_sync_at ? ago(xs.last_sync_at) : 'Never', xs.last_sync_at ? fmtDateTime(xs.last_sync_at) : 'Press Sync now'),
+      stat('Bank lines pulled', rows.length, 'Last 13 months'),
+      stat('Not in the ledger', unmatched, unmatched ? 'Need an entry or a receipt' : 'All matched', unmatched ? { tone: 'warn' } : undefined)),
+    h('div', { class: 'row', style: { gap: '8px' } },
+      btn('Sync now', async (e) => { const b = e.currentTarget; b.disabled = true; const d = await call('sync'); b.disabled = false; if (d.ok) { toast('Pulled ' + d.synced + ' bank lines from Xero.'); reload() } else toast(d.error || 'Sync failed', true) }, 'primary'),
+      isSuper ? btn('Disconnect', async () => { if (await confirmDialog({ title: 'Disconnect Xero?', body: 'The link is removed. Lines already pulled stay here.', confirm: 'Disconnect' })) { const d = await call('disconnect'); if (d.ok) reload(); else toast(d.error || 'Failed', true) } }) : null),
+    card('Bank reconciliation', 'Xero bank lines checked against the ledger by amount and date (within 7 days).', null, rows.length ? dataTable({ rows, idOf: (r) => r.xero_id, search: (r) => `${r.contact || ''} ${r.reference || ''}`, searchPlaceholder: 'Search bank lines', exportName: 'xero-bank-lines.csv', pageSize: 25, defaultSort: { col: 'd', dir: 'desc' },
+      filters: [{ label: 'Ledger', options: [['no', 'Not in the ledger'], ['yes', 'Matched']], test: (r, v) => (v === 'yes') === !!r.hit }],
+      columns: [
+        { key: 'd', label: 'Date', render: (r) => r.line_date ? fmtDate(r.line_date) : '—', sort: (r) => r.line_date, csv: (r) => r.line_date, firstDir: 'desc' },
+        { key: 'c', label: 'Who', render: (r) => h('div', null, h('div', { style: { fontWeight: 600 } }, r.contact || '—'), h('div', { class: 'tiny' }, [r.reference, r.bank_account].filter(Boolean).join(' · '))), sort: (r) => r.contact, csv: (r) => r.contact },
+        { key: 'a', label: 'Amount', render: (r) => (r.line_type === 'RECEIVE' ? '' : '-') + fmtMoney(Math.abs(Number(r.total)), 2), sort: (r) => Number(r.total), csv: (r) => r.total },
+        { key: 'x', label: 'In Xero', render: (r) => pill(r.is_reconciled ? 'Reconciled' : 'Unreconciled', r.is_reconciled ? 'ok' : 'warn', true), sort: (r) => String(r.is_reconciled) },
+        { key: 'l', label: 'Ledger', render: (r) => r.hit ? pill('Matched', 'ok', true) : pill('Not in ledger', 'warn', true), sort: (r) => String(!!r.hit) },
+      ] }) : empty('No bank lines yet', 'Press Sync now to pull them from Xero.'), { flush: true }))
 }
 
 export async function renderFinance(C, view) {
   loading(view, 6)
-  let entries = [], approvals = [], stripe = null, err = null
+  let entries = [], approvals = [], stripe = null, err = null, xs = null
   const load = async () => {
     const [e, a] = await Promise.all([C.sb.rpc('admin_list_finance'), C.sb.rpc('admin_list_approvals')])
     if (e.error) throw e.error
     entries = e.data || []; approvals = a.data || []
+    const x = await C.sb.rpc('admin_xero_state'); xs = x.error ? null : x.data
   }
   try { await load() } catch (e) { err = e }
   try { stripe = await C.store.stripe() } catch (e) { stripe = null }
@@ -223,8 +263,11 @@ export async function renderFinance(C, view) {
     ;[['overview', 'Overview'], ['ledger', 'Ledger'], ['approvals', 'Approvals' + (pend ? ` (${pend})` : '')], ['xero', 'Xero']].forEach(([id, l]) => bar.appendChild(h('button', { class: 'btn pillbtn' + (tab === id ? ' primary' : ''), onclick: () => { tab = id; paint() } }, l)))
     clear(body)
     const reload = async () => { try { await load() } catch (e) { toast(e.message, true) } paint() }
-    body.appendChild(tab === 'overview' ? overview(C, entries, stripe, approvals) : tab === 'ledger' ? ledger(C, entries, reload) : tab === 'approvals' ? approvalsTab(C, approvals, reload) : xeroTab(C))
+    body.appendChild(tab === 'overview' ? overview(C, entries, stripe, approvals) : tab === 'ledger' ? ledger(C, entries, reload) : tab === 'approvals' ? approvalsTab(C, approvals, reload) : xeroTab(C, xs, entries, reload))
   }
+  const msg = { connected: 'Xero is connected.', declined: 'Xero was not connected. You chose not to allow it.', expired: 'That connection took too long. Please try again.', nosecret: 'The Xero secret is missing on the server.', tokenfail: 'Xero would not complete the connection. Please try again.', notenant: 'No Xero organisation was selected.', invalid: 'The connection link was not valid.', savefail: 'The connection could not be saved.' }
+  const qm = (location.hash.match(/xero-([a-z]+)/) || [])[1]
+  if (qm) { tab = 'xero'; toast(msg[qm] || 'Xero', qm !== 'connected'); history.replaceState(null, '', location.pathname + '#/finance') }
   view.append(bar, body)
   paint()
 }
