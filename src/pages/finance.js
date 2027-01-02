@@ -1,5 +1,5 @@
 import { h, clear, fmtDate, fmtDateTime, ago, cap, fmtMoney } from '../lib.js'
-import { dataTable, card, stat, pill, empty, btn, toast, modal, field, confirmDialog } from '../ui.js'
+import { dataTable, card, stat, pill, empty, btn, toast, modal, field, confirmDialog, tabs } from '../ui.js'
 import { loading } from './shared.js'
 
 const ADMINS = ['chevvy@aislematch.com.au', 'kass@aislematch.com.au', 'kerri@aislematch.com.au']
@@ -115,7 +115,7 @@ async function openReceipt(C, path) {
 
 function fy(dateStr) { const d = new Date(dateStr + 'T00:00:00'); return d.getMonth() >= 6 ? d.getFullYear() + 1 : d.getFullYear() }
 
-function overview(C, entries, stripe, approvals) {
+function overview(C, entries, stripe, approvals, xs, as, reload) {
   const box = h('div', { class: 'stack' })
   const now = new Date(); const curFy = now.getMonth() >= 6 ? now.getFullYear() + 1 : now.getFullYear()
   const inFy = entries.filter((e) => fy(e.entry_date) === curFy)
@@ -141,8 +141,11 @@ function overview(C, entries, stripe, approvals) {
     { key: 'm', label: 'Month', render: (r) => MONTHS[Number(r.k.slice(5)) - 1] + ' ' + r.k.slice(0, 4), sort: (r) => r.k, firstDir: 'desc' },
     { key: 'i', label: 'Income', render: (r) => money(r.inc), sort: (r) => r.inc },
     { key: 'e', label: 'Expenses', render: (r) => money(r.exp), sort: (r) => r.exp },
-    { key: 'n', label: 'Net', render: (r) => money(r.inc - r.exp), sort: (r) => r.inc - r.exp }] }) : empty('No entries yet', 'Add your first income or expense in the Ledger tab.'), { flush: true }))
-  box.appendChild(card('Apple App Store', 'Apple pays monthly, about 30 to 45 days after its fiscal month ends, in AUD to the company bank account.', null, h('div', { class: 'tiny' }, 'When an Apple payout lands, add it as income under "Subscriptions (Apple)" with the receipt from App Store Connect so it lines up with the bank.')))
+    { key: 'n', label: 'Net', render: (r) => money(r.inc - r.exp), sort: (r) => r.inc - r.exp }] }).el : empty('No entries yet', 'Add your first income or expense in the Ledger tab.'), { flush: true }))
+  box.appendChild(h('h3', { class: 'sechead' }, 'Xero'))
+  box.appendChild(xeroTab(C, xs, entries, reload))
+  box.appendChild(h('h3', { class: 'sechead' }, 'Apple App Store'))
+  box.appendChild(appleTab(C, as, reload))
   return box
 }
 
@@ -157,8 +160,7 @@ function trailModal(e, approvals) {
 
 function ledger(C, entries, approvals, reload) {
   const box = h('div', { class: 'stack' })
-  box.appendChild(h('div', null, btn('Add entry', () => entryModal(C, reload), 'primary', 'plus')))
-  box.appendChild(card('Ledger', 'Every approved entry. Changes and removals need all three approvals.', null, dataTable({
+  box.appendChild(card('Ledger', 'Every approved entry. Changes and removals need all three approvals.', btn('Add entry', () => entryModal(C, reload), 'primary', 'plus'), dataTable({
     rows: entries, search: (e) => `${e.description} ${e.supplier || ''} ${e.category || ''}`, searchPlaceholder: 'Search the ledger', exportName: 'aisle-match-ledger.csv', pageSize: 25, defaultSort: { col: 'd', dir: 'desc' },
     filters: [{ label: 'Type', options: [['income', 'Income'], ['expense', 'Expense']], test: (e, v) => e.kind === v }],
     columns: [
@@ -171,7 +173,7 @@ function ledger(C, entries, approvals, reload) {
       { key: 'p', label: 'Approved', render: (e) => h('button', { class: 'linkbtn', onclick: () => trailModal(e, approvals) }, e.approval_id ? 'View trail' : 'Details') },
       { key: 'r', label: 'Receipt', render: (e) => e.receipt_path ? h('button', { class: 'linkbtn', onclick: () => openReceipt(C, e.receipt_path) }, 'View') : h('span', { class: 'tiny' }, 'None') },
       { key: 'o', label: '', render: (e) => h('button', { class: 'linkbtn', onclick: async () => { if (await confirmDialog({ title: 'Request removal?', body: 'This asks Kass, Kerri and Chevvy to approve removing this entry from the books.', confirm: 'Request removal' })) { if (await request(C, 'entry_delete', `Remove: ${e.description} (${money(e.amount_cents)})`, { id: e.id })) reload() } } }, 'Remove') },
-    ] }), { flush: true }))
+    ] }).el, { flush: true }))
   return box
 }
 
@@ -233,7 +235,7 @@ function xeroTab(C, xs, entries, reload) {
   const unmatched = rows.filter((r) => !r.hit).length
   return h('div', { class: 'stack' },
     h('div', { class: 'grid g4' },
-      stat('Xero file', xs.tenant_name || 'Connected', 'Connected by ' + name(xs.connected_by)),
+      stat('Xero', 'Connected', (xs.tenant_name || 'Xero file') + ' · by ' + name(xs.connected_by)),
       stat('Last sync', xs.last_sync_at ? ago(xs.last_sync_at) : 'Never', xs.last_sync_at ? fmtDateTime(xs.last_sync_at) : 'Press Sync now'),
       stat('Bank lines pulled', rows.length, 'Last 13 months'),
       stat('Not in the ledger', unmatched, unmatched ? 'Need an entry or a receipt' : 'All matched', unmatched ? { tone: 'warn' } : undefined)),
@@ -248,7 +250,7 @@ function xeroTab(C, xs, entries, reload) {
         { key: 'a', label: 'Amount', render: (r) => (r.line_type === 'RECEIVE' ? '' : '-') + fmtMoney(Math.abs(Number(r.total)), 2), sort: (r) => Number(r.total), csv: (r) => r.total },
         { key: 'x', label: 'In Xero', render: (r) => pill(r.is_reconciled ? 'Reconciled' : 'Unreconciled', r.is_reconciled ? 'ok' : 'warn', true), sort: (r) => String(r.is_reconciled) },
         { key: 'l', label: 'Ledger', render: (r) => r.hit ? pill('Matched', 'ok', true) : pill('Not in ledger', 'warn', true), sort: (r) => String(!!r.hit) },
-      ] }) : empty('No bank lines yet', 'Press Sync now to pull them from Xero.'), { flush: true }))
+      ] }).el : empty('No bank lines yet', 'Press Sync now to pull them from Xero.'), { flush: true }))
 }
 
 function pricingTab(C, prices, approvals, reload) {
@@ -285,7 +287,7 @@ function pricingTab(C, prices, approvals, reload) {
       { key: 's', label: 'Status', render: (p) => pill(p.is_active ? 'Live' : 'Retired', p.is_active ? 'ok' : '', true), sort: (p) => String(p.is_active) },
       { key: 'i', label: 'Stripe price', render: (p) => h('span', { class: 'tiny mono' }, p.stripe_price_id) },
       { key: 'n', label: 'Note', render: (p) => h('span', { class: 'tiny' }, p.notes || '') },
-    ] }), { flush: true }),
+    ] }).el, { flush: true }),
     card('Approval trail', 'Who approved each price change', null, (() => { const rows = approvals.filter((a) => a.action_type === 'pricing_set'); return rows.length ? h('div', { class: 'stack' }, rows.map((a) => h('div', null, h('div', { style: { fontWeight: 600 } }, a.summary), h('div', { class: 'tiny' }, `${cap(a.status)} · requested by ${name(a.requested_by)} on ${fmtDateTime(a.created_at)}${a.resolved_at ? ' · finished ' + fmtDateTime(a.resolved_at) : ''}`), h('div', { class: 'tiny' }, (a.votes || []).map((v) => `${name(v.admin_email)} ${v.vote === 'approve' ? 'approved' : 'rejected'} ${fmtDateTime(v.created_at)}`).join(' · '))))) : h('div', { class: 'tiny' }, 'No price changes have been made through the admin yet.') })()),
     card('Change a price', 'Create the new monthly price in Stripe first, then paste its ID here.', null, h('div', { class: 'stack' }, field('Plan', tierDd), field('Stripe price ID', priceIn), h('div', { class: 'row', style: { gap: '8px' } }, check, send), result)))
 }
@@ -308,13 +310,13 @@ function appleTab(C, as, reload) {
     if (d.ok) { toast(action === 'test' ? 'Apple accepted the key.' : 'Pulled ' + d.rows + ' month rows from Apple.'); reload() } else toast(d.error || 'Apple sync failed', true)
   }, action === 'sync' ? 'primary' : '')
   return h('div', { class: 'stack' },
-    h('div', { class: 'note' }, 'Apple pays about 30 to 45 days after its fiscal month ends. These are the proceeds Apple reports for each month, after Apple\'s fee. Match them against the bank lines on the Xero tab when the payout lands.'),
+    h('div', { class: 'note' }, 'Apple pays about 30 to 45 days after its fiscal month ends. These are the proceeds Apple reports for each month, after Apple\'s fee. Match them against the Xero bank lines above when the payout lands.'),
     h('div', { class: 'row', style: { gap: '8px' } }, run('test', 'Test the Apple connection'), run('sync', 'Sync Apple finance reports')),
     as && as.last_sync_at ? h('div', { class: 'tiny' }, 'Last sync ' + ago(as.last_sync_at) + '. ' + (as.last_message || '')) : h('div', { class: 'tiny' }, 'Not synced yet.'),
     card('Apple proceeds by month', 'Developer proceeds as reported by Apple', null, rows.length ? dataTable({ rows, idOf: (r) => r.month, pageSize: 14, columns: [
       { key: 'm', label: 'Fiscal month', render: (r) => MONTHS[Number(r.month.slice(5)) - 1] + ' ' + r.month.slice(0, 4), sort: (r) => r.month, firstDir: 'desc' },
       { key: 'u', label: 'Units', render: (r) => r.items.reduce((a, x) => a + Number(x.units), 0), sort: (r) => r.items.reduce((a, x) => a + Number(x.units), 0) },
-      { key: 'p', label: 'Proceeds', render: (r) => r.items.map((x) => fmtMoney(Number(x.proceeds), 2) + ' ' + x.currency).join(' · '), sort: (r) => r.items.reduce((a, x) => a + Number(x.proceeds), 0) }] }) : empty('No Apple data yet', 'Press Test the Apple connection first, then Sync.'), { flush: true }))
+      { key: 'p', label: 'Proceeds', render: (r) => r.items.map((x) => fmtMoney(Number(x.proceeds), 2) + ' ' + x.currency).join(' · '), sort: (r) => r.items.reduce((a, x) => a + Number(x.proceeds), 0) }] }).el : empty('No Apple data yet', 'Press Test the Apple connection first, then Sync.'), { flush: true }))
 }
 
 export async function renderFinance(C, view) {
@@ -334,18 +336,18 @@ export async function renderFinance(C, view) {
   if (err) { view.appendChild(h('div', { class: 'note bad' }, 'Finance could not load: ' + err.message)); return }
   let tab = 'overview'
   const body = h('div')
-  const bar = h('div', { class: 'row', style: { gap: '8px', marginBottom: '16px', flexWrap: 'wrap' } })
+  const bar = h('div', { style: { marginBottom: '18px' } })
   const paint = () => {
     clear(bar)
     const pend = approvals.filter((a) => a.status === 'pending').length
-    ;[['overview', 'Overview'], ['ledger', 'Ledger'], ['approvals', 'Approvals' + (pend ? ` (${pend})` : '')], ['pricing', 'Pricing'], ['xero', 'Xero'], ['apple', 'Apple']].forEach(([id, l]) => bar.appendChild(h('button', { class: 'btn pillbtn' + (tab === id ? ' primary' : ''), onclick: () => { tab = id; paint() } }, l)))
+    bar.appendChild(tabs([{ id: 'overview', label: 'Overview' }, { id: 'ledger', label: 'Ledger' }, { id: 'approvals', label: 'Approvals' + (pend ? ` (${pend})` : '') }, { id: 'pricing', label: 'Pricing' }], tab, (id) => { tab = id; paint() }))
     clear(body)
     const reload = async () => { try { await load() } catch (e) { toast(e.message, true) } paint() }
-    body.appendChild(tab === 'overview' ? overview(C, entries, stripe, approvals) : tab === 'ledger' ? ledger(C, entries, approvals, reload) : tab === 'approvals' ? approvalsTab(C, approvals, reload) : tab === 'pricing' ? pricingTab(C, prices, approvals, reload) : tab === 'apple' ? appleTab(C, as, reload) : xeroTab(C, xs, entries, reload))
+    body.appendChild(tab === 'overview' ? overview(C, entries, stripe, approvals, xs, as, reload) : tab === 'ledger' ? ledger(C, entries, approvals, reload) : tab === 'approvals' ? approvalsTab(C, approvals, reload) : pricingTab(C, prices, approvals, reload))
   }
   const msg = { connected: 'Xero is connected.', declined: 'Xero was not connected. You chose not to allow it.', expired: 'That connection took too long. Please try again.', nosecret: 'The Xero secret is missing on the server.', tokenfail: 'Xero would not complete the connection. Please try again.', notenant: 'No Xero organisation was selected.', invalid: 'The connection link was not valid.', savefail: 'The connection could not be saved.' }
   const qm = (location.hash.match(/xero-([a-z]+)/) || [])[1]
-  if (qm) { tab = 'xero'; toast(msg[qm] || 'Xero', qm !== 'connected'); history.replaceState(null, '', location.pathname + '#/finance') }
+  if (qm) { tab = 'overview'; toast(msg[qm] || 'Xero', qm !== 'connected'); history.replaceState(null, '', location.pathname + '#/finance') }
   view.append(bar, body)
   paint()
 }

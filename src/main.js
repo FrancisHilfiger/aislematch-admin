@@ -43,7 +43,7 @@ const PAGES = {
   photos: { label: 'Photo review', icon: 'img', sub: 'Every vendor photo in one place. Remove anything that should not be there.', render: renderPhotos },
   documents: { label: 'Documents', icon: 'folder', sub: 'Insurance, licences and certificates vendors have uploaded. Verify them and track expiry dates.', render: renderDocuments },
   reports: { label: 'Reports', icon: 'flag', sub: 'Flagged content and website health.', render: renderReports },
-  finance: { label: 'Finance', icon: 'card', sub: 'Income, expenses, receipts and approvals. Every change needs all three of you.', render: renderFinance },
+  finance: { label: 'Finance', icon: 'card', sub: 'Every change needs all three of you to approve.', render: renderFinance },
   analytics: { label: 'Analytics', icon: 'chart', sub: 'Growth, engagement, geography and category supply.', render: renderAnalytics },
   referrals: { label: 'Referrals', icon: 'link', sub: 'Who referred who, who is waiting on a first payment, and free months earned.', render: renderReferrals },
   campaigns: { label: 'Campaigns', icon: 'mail', sub: 'Email and push notifications to any audience.', render: renderCampaigns },
