@@ -241,14 +241,45 @@ function xeroTab(C, xs, entries, reload) {
       ] }) : empty('No bank lines yet', 'Press Sync now to pull them from Xero.'), { flush: true }))
 }
 
+function pricingTab(C, prices, reload) {
+  const active = prices.filter((p) => p.is_active)
+  const priceIn = h('input', { class: 'input', placeholder: 'price_…' })
+  const tierDd = dropdown(['Standard', 'Featured'], 'Standard')
+  const result = h('div', { class: 'tiny' })
+  let checked = null
+  const send = btn('Send for approval', async (e) => {
+    if (!checked) return
+    const b = e.currentTarget; b.disabled = true
+    const tier = tierDd.get().toLowerCase()
+    const ok = await request(C, 'pricing_set', `New ${tier} price: ${fmtMoney(checked.amount_cents / 100, 2)} a month (${checked.id})`, { tier, stripe_price_id: checked.id, amount_cents: checked.amount_cents, currency: checked.currency })
+    b.disabled = false
+    if (ok) reload()
+  }, 'primary')
+  send.disabled = true
+  const check = btn('Check price with Stripe', async (e) => {
+    const b = e.currentTarget; b.disabled = true; send.disabled = true; checked = null; result.textContent = 'Checking…'
+    const r = await C.sb.functions.invoke('stripe-price', { body: { price_id: priceIn.value.trim() } })
+    let d = r.data
+    if (r.error && r.error.context && r.error.context.json) { try { d = await r.error.context.json() } catch (x) {} }
+    b.disabled = false
+    if (d && d.id) { checked = d; result.textContent = `Stripe says this price is ${fmtMoney(d.amount_cents / 100, 2)} a month. That amount is what will be shown and billed.`; send.disabled = false }
+    else result.textContent = (d && d.error) || 'Could not check that price.'
+  })
+  return h('div', { class: 'stack' },
+    h('div', { class: 'note' }, 'What new non-founding vendors are billed. The amount always comes from Stripe itself, so it cannot disagree with what is charged. Changing it needs all three approvals. Vendors already subscribed are not changed.'),
+    card('Live prices', 'Used for every new non-founding subscription', null, h('div', { class: 'stack' }, active.map((p) => h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('div', null, h('div', { style: { fontWeight: 600 } }, cap(p.tier)), h('div', { class: 'tiny mono' }, p.stripe_price_id)), h('div', { style: { fontWeight: 600 } }, fmtMoney(p.amount_cents / 100, 2) + ' a month'))))),
+    card('Change a price', 'Create the new monthly price in Stripe first, then paste its ID here.', null, h('div', { class: 'stack' }, field('Plan', tierDd), field('Stripe price ID', priceIn), h('div', { class: 'row', style: { gap: '8px' } }, check, send), result)))
+}
+
 export async function renderFinance(C, view) {
   loading(view, 6)
-  let entries = [], approvals = [], stripe = null, err = null, xs = null
+  let entries = [], approvals = [], stripe = null, err = null, xs = null, prices = []
   const load = async () => {
     const [e, a] = await Promise.all([C.sb.rpc('admin_list_finance'), C.sb.rpc('admin_list_approvals')])
     if (e.error) throw e.error
     entries = e.data || []; approvals = a.data || []
     const x = await C.sb.rpc('admin_xero_state'); xs = x.error ? null : x.data
+    const pr = await C.sb.rpc('admin_list_pricing'); prices = pr.error ? [] : (pr.data || [])
   }
   try { await load() } catch (e) { err = e }
   try { stripe = await C.store.stripe() } catch (e) { stripe = null }
@@ -260,10 +291,10 @@ export async function renderFinance(C, view) {
   const paint = () => {
     clear(bar)
     const pend = approvals.filter((a) => a.status === 'pending').length
-    ;[['overview', 'Overview'], ['ledger', 'Ledger'], ['approvals', 'Approvals' + (pend ? ` (${pend})` : '')], ['xero', 'Xero']].forEach(([id, l]) => bar.appendChild(h('button', { class: 'btn pillbtn' + (tab === id ? ' primary' : ''), onclick: () => { tab = id; paint() } }, l)))
+    ;[['overview', 'Overview'], ['ledger', 'Ledger'], ['approvals', 'Approvals' + (pend ? ` (${pend})` : '')], ['pricing', 'Pricing'], ['xero', 'Xero']].forEach(([id, l]) => bar.appendChild(h('button', { class: 'btn pillbtn' + (tab === id ? ' primary' : ''), onclick: () => { tab = id; paint() } }, l)))
     clear(body)
     const reload = async () => { try { await load() } catch (e) { toast(e.message, true) } paint() }
-    body.appendChild(tab === 'overview' ? overview(C, entries, stripe, approvals) : tab === 'ledger' ? ledger(C, entries, reload) : tab === 'approvals' ? approvalsTab(C, approvals, reload) : xeroTab(C, xs, entries, reload))
+    body.appendChild(tab === 'overview' ? overview(C, entries, stripe, approvals) : tab === 'ledger' ? ledger(C, entries, reload) : tab === 'approvals' ? approvalsTab(C, approvals, reload) : tab === 'pricing' ? pricingTab(C, prices, reload) : xeroTab(C, xs, entries, reload))
   }
   const msg = { connected: 'Xero is connected.', declined: 'Xero was not connected. You chose not to allow it.', expired: 'That connection took too long. Please try again.', nosecret: 'The Xero secret is missing on the server.', tokenfail: 'Xero would not complete the connection. Please try again.', notenant: 'No Xero organisation was selected.', invalid: 'The connection link was not valid.', savefail: 'The connection could not be saved.' }
   const qm = (location.hash.match(/xero-([a-z]+)/) || [])[1]
